@@ -51,6 +51,13 @@ if (!/^[1-9]\d*$/.test(opt.min)) die(2, '--min must be a positive whole number')
 if (!['text', 'header', 'json'].includes(opt.format)) die(2, '--format must be text, header or json');
 if (!files.length && process.stdin.isTTY) die(2, 'no input. Pass a report file or pipe one in. Try --help.');
 
+const lineCount = (text) => {
+  if (!text) return 0;
+  const lines = text.split(/\r\n|\n|\r/);
+  if (lines.at(-1) === '') lines.pop();
+  return lines.length;
+};
+
 try {
   const distiller = new Distiller({
     base: opt.base ?? null,
@@ -59,9 +66,24 @@ try {
     min: Number(opt.min),
   });
   for (const file of files.length ? files : [null]) {
-    const input = file === null ? process.stdin : createReadStream(file);
-    input.on('error', (e) => die(1, e.message));
-    for await (const line of createInterface({ input, crlfDelay: Infinity })) distiller.line(line);
+    if (file === null) {
+      process.stdin.on('error', (e) => die(1, e.message));
+      for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) distiller.line(line);
+      continue;
+    }
+
+    // Named files may be a single pretty-printed JSON document or an array of
+    // reports. Keep stdin line-oriented so pipes remain suitable for NDJSON.
+    const text = readFileSync(file, 'utf8');
+    try {
+      const document = JSON.parse(text);
+      distiller.counts.lines += lineCount(text);
+      distiller.json(document);
+    } catch {
+      const input = createReadStream(file);
+      input.on('error', (e) => die(1, e.message));
+      for await (const line of createInterface({ input, crlfDelay: Infinity })) distiller.line(line);
+    }
   }
   const result = distiller.result();
   if (!result.counts.violations) {
