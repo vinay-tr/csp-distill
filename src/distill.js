@@ -17,7 +17,9 @@ const byCount = (a, b) => b.count - a.count || (a.directive + a.source < b.direc
 export class Distiller {
   constructor({ base = null, sites = [], min = 1, html = [] } = {}) {
     Object.assign(this, { base, sites, min });
-    this.blocks = html.flatMap(inlineBlocks);
+    this.blocks = html.flatMap((entry) => typeof entry === 'string'
+      ? inlineBlocks(entry)
+      : inlineBlocks(entry.content, entry.file));
     this.clusters = new Map();
     this.dropped = new Map();
     this.policies = new Map();
@@ -136,6 +138,7 @@ export class Distiller {
       return block;
     }
     const matches = matchBlocks(this.blocks, c.directive.startsWith('style') ? 'style' : 'script', sample);
+    block.files = [...new Set(matches.map((match) => match.file).filter(Boolean))];
     if (!sample.trim()) {
       block.status = 'no-sample';
       block.advice = "add 'report-sample' to this directive so reports identify the block";

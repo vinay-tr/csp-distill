@@ -10,12 +10,12 @@ export const isTruncated = (sample) => [...sample].length >= SAMPLE_LIMIT || sam
 const TAGS = /<!--[\s\S]*?-->|<(script|style)\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/\1\s*>/gi;
 
 /** Inline <script> and <style> blocks of a served HTML page, hashed the way a browser would. */
-export function inlineBlocks(html) {
+export function inlineBlocks(html, file = null) {
   const blocks = [];
   // The HTML parser turns CRLF and CR into LF before the hash is taken.
   for (const [, tag, attrs, text] of html.replace(/\r\n?/g, '\n').matchAll(TAGS)) {
     if (!tag || (tag.toLowerCase() === 'script' && /(^|\s)src\s*=/i.test(attrs))) continue;
-    blocks.push({ kind: tag.toLowerCase(), text, hash: sha256(text) });
+    blocks.push({ kind: tag.toLowerCase(), text, hash: sha256(text), ...(file ? { file } : {}) });
   }
   return blocks;
 }

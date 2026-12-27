@@ -8,6 +8,7 @@ const path = (p) => fileURLToPath(new URL(p, import.meta.url));
 const cli = (args, input) => spawnSync(process.execPath, [path('../bin/csp-distill.js'), ...args], { encoding: 'utf8', input });
 const reports = path('./fixtures/reports.ndjson');
 const html = path('./fixtures/cart.html');
+const noMatchHtml = path('./fixtures/no-match.html');
 
 const EXPECTED = "Content-Security-Policy-Report-Only: default-src 'self'; " +
   "script-src 'self' 'report-sample' https://js.payments.example 'sha256-HASH'; " +
@@ -37,6 +38,15 @@ test('--enforce changes the header name', () => {
 test('README demo output is what the tool prints', () => {
   const readme = readFileSync(path('../README.md'), 'utf8');
   assert.ok(readme.includes(cli(['--html', html, reports]).stdout.trim()));
+});
+
+test('--html keeps matching filenames and warns for files with no matches', () => {
+  const r = cli(['--html', html, '--html', noMatchHtml, '--format', 'json', reports]);
+  assert.equal(r.status, 0, r.stderr);
+  const result = JSON.parse(r.stdout);
+  assert.ok(result.inline.some((block) => block.files.includes(html)));
+  assert.ok(result.warnings.includes(`no reported inline blocks matched ${noMatchHtml}`));
+  assert.ok(!result.warnings.includes(`no reported inline blocks matched ${html}`));
 });
 
 test('exit codes', () => {

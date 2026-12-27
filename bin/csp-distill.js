@@ -54,7 +54,7 @@ if (!files.length && process.stdin.isTTY) die(2, 'no input. Pass a report file o
 try {
   const distiller = new Distiller({
     base: opt.base ?? null,
-    html: opt.html.map((f) => readFileSync(f, 'utf8')),
+    html: opt.html.map((f) => ({ file: f, content: readFileSync(f, 'utf8') })),
     sites: opt.site.map((s) => s.toLowerCase()),
     min: Number(opt.min),
   });
@@ -64,6 +64,10 @@ try {
     for await (const line of createInterface({ input, crlfDelay: Infinity })) distiller.line(line);
   }
   const result = distiller.result();
+  const matchedFiles = new Set(result.inline.flatMap((block) => block.files ?? []));
+  for (const file of opt.html) {
+    if (!matchedFiles.has(file)) result.warnings.push(`no reported inline blocks matched ${file}`);
+  }
   if (!result.counts.violations) {
     die(1, `no CSP violations found (${result.counts.malformed} invalid lines, ${result.counts.other} other JSON values). Input must be one JSON value per line.`);
   }
