@@ -39,6 +39,21 @@ test('README demo output is what the tool prints', () => {
   assert.ok(readme.includes(cli(['--html', html, reports]).stdout.trim()));
 });
 
+test('warns only about --html files without a reported inline block match', () => {
+  const unmatched = path('./fixtures/unmatched.html');
+  const args = ['--html', html, '--html', unmatched];
+  const r = cli([...args, '--format', 'json', reports]);
+  assert.equal(r.status, 0, r.stderr);
+  const result = JSON.parse(r.stdout);
+  assert.deepEqual(result.warnings.filter((warning) => warning.includes('--html file')),
+    [`--html file ${unmatched}: no reported inline blocks matched`]);
+  const text = cli([...args, reports]);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /unmatched\.html: no reported inline blocks matched/);
+  assert.equal(cli([...args, '--format', 'header', reports]).stdout,
+    cli(['--html', html, '--format', 'header', reports]).stdout);
+});
+
 test('exit codes', () => {
   assert.equal(cli(['--help']).status, 0);
   assert.equal(cli([], '{"a":1}\n').status, 1);

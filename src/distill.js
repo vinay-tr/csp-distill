@@ -17,7 +17,10 @@ const byCount = (a, b) => b.count - a.count || (a.directive + a.source < b.direc
 export class Distiller {
   constructor({ base = null, sites = [], min = 1, html = [] } = {}) {
     Object.assign(this, { base, sites, min });
-    this.blocks = html.flatMap(inlineBlocks);
+    this.htmlFiles = new Set(html.filter((page) => typeof page !== 'string').map((page) => page.file));
+    this.blocks = html.flatMap((page) => typeof page === 'string'
+      ? inlineBlocks(page)
+      : inlineBlocks(page.html).map((block) => ({ ...block, file: page.file })));
     this.clusters = new Map();
     this.dropped = new Map();
     this.policies = new Map();
@@ -86,12 +89,13 @@ export class Distiller {
     const added = [];
     const review = [];
     const inline = [];
+    const matchedFiles = new Set();
 
     for (const { action, ...c } of clusters) {
       const governor = governing(base, c.directive);
       const current = governor ? base.get(governor) : [];
       if (action === 'review') review.push(c);
-      else if (action === 'inline') inline.push(this.#inline(c));
+      else if (action === 'inline') inline.push(this.#inline(c, matchedFiles));
       else if (c.count < this.min) review.push({ ...c, reason: `seen fewer than ${this.min} times` });
       else if (/^(script|worker)-src/.test(c.directive) && usesStrictDynamic(current)) {
         review.push({ ...c, reason: "'strict-dynamic' ignores host sources; give the script a nonce or hash" });
@@ -112,6 +116,10 @@ export class Distiller {
       block.inDraft = true;
     }
 
+    for (const file of this.htmlFiles) {
+      if (!matchedFiles.has(file)) warnings.push(`--html file ${file}: no reported inline blocks matched`);
+    }
+
     return {
       policy: formatPolicy(policy),
       base: { policy: formatPolicy(base), from: baseFrom },
@@ -126,7 +134,7 @@ export class Distiller {
     };
   }
 
-  #inline({ source: sample, ...c }) {
+  #inline({ source: sample, ...c }, matchedFiles) {
     const block = { ...c, sample, hashes: [], inDraft: false };
     if (c.directive.endsWith('-attr')) {
       block.status = 'attribute';
@@ -142,6 +150,7 @@ export class Distiller {
     } else if (matches.length) {
       block.status = 'verified';
       block.hashes = [...new Set(matches.map((b) => b.hash))];
+      for (const match of matches) if (match.file !== undefined) matchedFiles.add(match.file);
     } else if (isTruncated(sample)) {
       block.status = 'truncated';
       block.advice = 'sample is cut at 40 characters; pass the page with --html to hash the whole block';

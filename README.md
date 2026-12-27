@@ -134,6 +134,7 @@ This one is for the step in the middle: a log file in, a careful draft out, and 
 - **It is a draft.** It only knows about pages your visitors opened while you were collecting. Checkout, admin and error pages are the usual gaps.
 - **Anyone can post to a report endpoint.** Someone can send fake reports to get their host into your draft. Use `--site` and `--min`, pass `--base` rather than trusting the policy found in the reports, and read every added host. Page URLs can be faked too, so `--site` filters noise, not attackers.
 - **Hashes from samples can be wrong.** Chromium trims whitespace before it takes the 40-character sample, but the hash covers the untrimmed text. That is why only `--html` hashes go into the draft.
+- **Check unmatched pages.** Text and JSON output warn about each `--html` file with no matching reported inline block, so you can check whether you saved the right page.
 - **Save the HTML as served**, with `curl` or view-source. The browser's "Save as" rewrites the page.
 - **Inline scripts that change per request** cannot be hashed. Use a nonce. If your policy has one, the draft shows `'nonce-{RANDOM}'` for your server to fill in.
 - **Redirects.** Browsers report the URL before the redirect, so the final host may be missing. The tool says so when a blocked source was already allowed.

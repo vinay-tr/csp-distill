@@ -54,7 +54,7 @@ if (!files.length && process.stdin.isTTY) die(2, 'no input. Pass a report file o
 try {
   const distiller = new Distiller({
     base: opt.base ?? null,
-    html: opt.html.map((f) => readFileSync(f, 'utf8')),
+    html: opt.html.map((file) => ({ file, html: readFileSync(file, 'utf8') })),
     sites: opt.site.map((s) => s.toLowerCase()),
     min: Number(opt.min),
   });
