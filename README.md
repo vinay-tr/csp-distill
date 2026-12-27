@@ -100,6 +100,8 @@ Read compressed logs from stdin and list the added hosts with `jq`:
 zcat reports.ndjson.gz | node bin/csp-distill.js --format json | jq -r '.added[].source'
 ```
 
+Print the draft as one ready line for a server config with `--format nginx`, `--format apache` or `--format php`.
+
 `node bin/csp-distill.js --help` lists every option and exit code.
 
 ## What it decides, and what it leaves to you

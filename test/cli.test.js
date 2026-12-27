@@ -30,6 +30,21 @@ test('stdin and file give the same result; json is parseable', () => {
   assert.deepEqual(j.dropped, { 'browser extension': 10, 'document is not http(s)': 1 });
 });
 
+test('nginx, apache and php formats print one ready line each', () => {
+  const policy = EXPECTED.replace('Content-Security-Policy-Report-Only: ', '').trim();
+  const lines = {
+    nginx: `add_header Content-Security-Policy-Report-Only "${policy}" always;\n`,
+    apache: `Header set Content-Security-Policy-Report-Only "${policy}"\n`,
+    php: `header("Content-Security-Policy-Report-Only: ${policy}");\n`,
+  };
+  for (const [format, line] of Object.entries(lines)) {
+    const r = cli(['--html', html, '--format', format, reports]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.replace(/sha256-[A-Za-z0-9+/]{43}=/g, 'sha256-HASH'), line);
+  }
+  assert.match(cli(['--enforce', '--format', 'nginx', reports]).stdout, /^add_header Content-Security-Policy "/);
+});
+
 test('--enforce changes the header name', () => {
   assert.match(cli(['--enforce', '--format', 'header', reports]).stdout, /^Content-Security-Policy: /);
 });

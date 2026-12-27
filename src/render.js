@@ -2,8 +2,18 @@
 const clean = (s) => s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export const headerLine = (r, enforce) =>
-  `Content-Security-Policy${enforce ? '' : '-Report-Only'}: ${clean(r.policy)}`;
+const headerName = (enforce) => `Content-Security-Policy${enforce ? '' : '-Report-Only'}`;
+
+export const headerLine = (r, enforce) => `${headerName(enforce)}: ${clean(r.policy)}`;
+
+// One ready-to-paste line for a server config. Sources use single quotes,
+// so the outer quotes are double; escape anything that would end them.
+export function snippetLine(r, format, enforce) {
+  const policy = clean(r.policy).replace(/[\\"]/g, '\\$&');
+  if (format === 'nginx') return `add_header ${headerName(enforce)} "${policy}" always;`;
+  if (format === 'apache') return `Header set ${headerName(enforce)} "${policy}"`;
+  return `header("${headerName(enforce)}: ${policy.replace(/\$/g, '\\$')}");`;
+}
 
 export function renderText(r, { enforce = false } = {}) {
   const out = [];

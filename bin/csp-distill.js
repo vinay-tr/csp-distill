@@ -3,7 +3,7 @@ import { createReadStream, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { Distiller } from '../src/distill.js';
-import { headerLine, renderText } from '../src/render.js';
+import { headerLine, renderText, snippetLine } from '../src/render.js';
 
 const HELP = `Usage: csp-distill [options] [reports.ndjson ...]     (stdin when no file is given)
 
@@ -13,7 +13,8 @@ Reads CSP violation reports, one JSON value per line, and prints a draft policy.
   --html <file>      saved page used to compute exact inline hashes (repeatable)
   --site <host>      only trust reports about this host; *.example.com allowed (repeatable)
   --min <n>          hold back sources seen fewer than n times (default 1)
-  --format <f>       text (default), header (the draft only) or json
+  --format <f>       text (default), header (the draft only), json, or a ready
+                     nginx, apache or php snippet line
   --enforce          name the header Content-Security-Policy instead of ...-Report-Only
   -h, --help         show this help
 
@@ -48,7 +49,7 @@ if (opt.help) {
   process.exit(0);
 }
 if (!/^[1-9]\d*$/.test(opt.min)) die(2, '--min must be a positive whole number');
-if (!['text', 'header', 'json'].includes(opt.format)) die(2, '--format must be text, header or json');
+if (!['text', 'header', 'json', 'nginx', 'apache', 'php'].includes(opt.format)) die(2, '--format must be text, header, json, nginx, apache or php');
 if (!files.length && process.stdin.isTTY) die(2, 'no input. Pass a report file or pipe one in. Try --help.');
 
 try {
@@ -69,6 +70,7 @@ try {
   }
   if (opt.format === 'json') process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   else if (opt.format === 'header') process.stdout.write(headerLine(result, opt.enforce) + '\n');
+  else if (['nginx', 'apache', 'php'].includes(opt.format)) process.stdout.write(snippetLine(result, opt.format, opt.enforce) + '\n');
   else process.stdout.write(renderText(result, opt));
 } catch (e) {
   die(1, e.message);
