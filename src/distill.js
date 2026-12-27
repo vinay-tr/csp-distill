@@ -1,3 +1,4 @@
+
 import { extract } from './parse.js';
 import { classify, siteMatches } from './classify.js';
 import { inlineBlocks, isTruncated, matchBlocks, sha256 } from './inline.js';
@@ -12,6 +13,12 @@ const DEFAULT_BASE = "default-src 'self'";
 const MANY_BLOCKS = 10;
 const bump = (map, key, n = 1) => map.set(key, (map.get(key) ?? 0) + n);
 const byCount = (a, b) => b.count - a.count || (a.directive + a.source < b.directive + b.source ? -1 : 1);
+
+function latestTimestamp(current, incoming) {
+  if (!incoming) return current;
+  if (!current || Date.parse(incoming) > Date.parse(current)) return incoming;
+  return current;
+}
 
 /** Feed it lines, then call result(). Memory grows with distinct clusters, not with log size. */
 export class Distiller {
@@ -55,14 +62,27 @@ export class Distiller {
     const source = c.action === 'inline' ? v.sample : c.source;
     const key = JSON.stringify([c.action, v.directive, source]);
     let cluster = this.clusters.get(key);
+
     if (!cluster) {
-      cluster = { action: c.action, directive: v.directive, source, count: 0, pages: [] };
+      cluster = {
+        action: c.action,
+        directive: v.directive,
+        source,
+        count: 0,
+        pages: [],
+        lastSeen: null,
+      };
       if (c.reason) cluster.reason = c.reason;
       this.clusters.set(key, cluster);
     }
+
     cluster.count++;
+    cluster.lastSeen = latestTimestamp(cluster.lastSeen, v.timestamp);
+
     const page = v.document.split(/[?#]/)[0];
-    if (page && cluster.pages.length < 3 && !cluster.pages.includes(page)) cluster.pages.push(page);
+    if (page && cluster.pages.length < 3 && !cluster.pages.includes(page)) {
+      cluster.pages.push(page);
+    }
   }
 
   result() {
@@ -70,14 +90,17 @@ export class Distiller {
     const seen = [...this.policies].sort((a, b) => b[1] - a[1]);
     const baseText = this.base ?? seen[0]?.[0] ?? DEFAULT_BASE;
     const baseFrom = this.base !== null ? 'option' : seen.length ? 'reports' : 'default';
+
     if (baseFrom === 'reports' && seen.length > 1) {
       warnings.push(`reports carry ${seen.length} different policies; started from the most common. Pass --base to choose.`);
     }
     if (baseFrom === 'default') {
       warnings.push(`no original-policy in the reports; started from "${DEFAULT_BASE}". Pass --base with the policy you served.`);
     }
+
     const base = parsePolicy(baseText);
     const policy = parsePolicy(baseText);
+
     if (formatPolicy(base).includes('{RANDOM}')) {
       warnings.push('the policy uses a nonce: replace {RANDOM} with a fresh value on every response.');
     }
@@ -90,6 +113,7 @@ export class Distiller {
     for (const { action, ...c } of clusters) {
       const governor = governing(base, c.directive);
       const current = governor ? base.get(governor) : [];
+
       if (action === 'review') review.push(c);
       else if (action === 'inline') inline.push(this.#inline(c));
       else if (c.count < this.min) review.push({ ...c, reason: `seen fewer than ${this.min} times` });
@@ -107,7 +131,7 @@ export class Distiller {
     for (const block of inline) {
       if (block.status !== 'verified') continue;
       const list = base.get(governing(base, block.directive)) ?? [];
-      if (usesUnsafeInline(list) && !inlineIsNeutralised(list)) continue; // a hash would switch 'unsafe-inline' off
+      if (usesUnsafeInline(list) && !inlineIsNeutralised(list)) continue;
       for (const hash of block.hashes) addSource(policy, targetFor(base, block.directive), hash);
       block.inDraft = true;
     }
@@ -128,6 +152,7 @@ export class Distiller {
 
   #inline({ source: sample, ...c }) {
     const block = { ...c, sample, hashes: [], inDraft: false };
+
     if (c.directive.endsWith('-attr')) {
       block.status = 'attribute';
       block.advice = c.directive.startsWith('script')
@@ -135,7 +160,9 @@ export class Distiller {
         : "move the style attribute to a class; a hash here also needs 'unsafe-hashes'";
       return block;
     }
+
     const matches = matchBlocks(this.blocks, c.directive.startsWith('style') ? 'style' : 'script', sample);
+
     if (!sample.trim()) {
       block.status = 'no-sample';
       block.advice = "add 'report-sample' to this directive so reports identify the block";
@@ -150,34 +177,45 @@ export class Distiller {
       block.hashes = [sha256(sample)];
       block.advice = 'hashed from the sample, but browsers may trim whitespace first; confirm with --html';
     }
+
     return block;
   }
 }
 
 function unsafeInlineVerdicts(base, inline) {
   const out = [];
+
   for (const [directive, list] of base) {
     if (!usesUnsafeInline(list)) continue;
+
     out.push(
       inlineIsNeutralised(list)
         ? { directive, verdict: 'redundant', advice: "browsers ignore 'unsafe-inline' next to a nonce or hash; it only affects CSP1 browsers" }
         : { directive, verdict: 'masking', advice: "'unsafe-inline' stops inline violations being reported; remove it from the report-only policy and collect again" },
     );
   }
+
   for (const kind of ['script', 'style']) {
     const blocks = inline.filter((b) => b.directive.startsWith(kind) && b.status !== 'attribute');
     const attrs = inline.filter((b) => b.directive.startsWith(kind) && b.status === 'attribute').length;
+
     if (!blocks.length && !attrs) continue;
+
     const open = blocks.filter((b) => b.status !== 'verified').length;
     const directive = `${kind}-src`;
+
     if (blocks.length > MANY_BLOCKS) {
       out.push({ directive, verdict: 'avoidable', advice: `${blocks.length} distinct inline blocks: probably generated per request, use a nonce rather than hashes` });
     } else if (!open && !attrs) {
       out.push({ directive, verdict: 'avoidable', advice: `every reported inline block (${blocks.length}) has a verified hash` });
     } else {
-      const parts = [open && `${open} inline block(s) without a verified hash`, attrs && `${attrs} inline attribute(s) to move out of the HTML`];
+      const parts = [
+        open && `${open} inline block(s) without a verified hash`,
+        attrs && `${attrs} inline attribute(s) to move out of the HTML`,
+      ];
       out.push({ directive, verdict: 'not yet', advice: parts.filter(Boolean).join(', ') });
     }
   }
+
   return out;
 }

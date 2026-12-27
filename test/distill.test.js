@@ -177,3 +177,94 @@ test('text output escapes terminal control characters from reports', () => {
   const text = renderText(run([report('script-src-elem', 'inline', { 'script-sample': '\u001b[2J\u009bx' })]));
   assert.doesNotMatch(text, /[\u001b\u009b]/);
 });
+
+test('timestamped collector logs track the latest seen date per source', () => {
+  const lines = [
+    JSON.stringify({
+      timestamp: '2026-12-25T10:00:00Z',
+      report: {
+        'csp-report': {
+          'document-uri': 'https://a.test/',
+          'effective-directive': 'img-src',
+          'blocked-uri': 'https://x.test/1',
+        },
+      },
+    }),
+    JSON.stringify({
+      timestamp: '2026-12-27T10:00:00Z',
+      report: {
+        'csp-report': {
+          'document-uri': 'https://a.test/',
+          'effective-directive': 'img-src',
+          'blocked-uri': 'https://x.test/2',
+        },
+      },
+    }),
+    JSON.stringify({
+      timestamp: '2026-12-26T10:00:00Z',
+      report: {
+        'csp-report': {
+          'document-uri': 'https://a.test/',
+          'effective-directive': 'img-src',
+          'blocked-uri': 'https://x.test/3',
+        },
+      },
+    }),
+  ];
+
+  const r = run(lines);
+
+  assert.equal(r.added.length, 1);
+  assert.equal(r.added[0].count, 3);
+  assert.equal(r.added[0].lastSeen, '2026-12-27T10:00:00.000Z');
+});
+
+test('legacy logs without timestamps continue working', () => {
+  const r = run([
+    report('img-src', 'https://x.test/1'),
+    report('img-src', 'https://x.test/2'),
+  ]);
+
+  assert.equal(r.added.length, 1);
+  assert.equal(r.added[0].count, 2);
+  assert.equal(r.added[0].lastSeen, null);
+});
+
+test('timestamped and legacy logs can be mixed', () => {
+  const r = run([
+    report('img-src', 'https://x.test/1'),
+    JSON.stringify({
+      timestamp: '2026-12-27T10:00:00Z',
+      report: {
+        'csp-report': {
+          'document-uri': 'https://a.test/',
+          'effective-directive': 'img-src',
+          'blocked-uri': 'https://x.test/2',
+        },
+      },
+    }),
+  ]);
+
+  assert.equal(r.added.length, 1);
+  assert.equal(r.added[0].count, 2);
+  assert.equal(r.added[0].lastSeen, '2026-12-27T10:00:00.000Z');
+});
+
+test('text output displays the last-seen date for added sources', () => {
+  const r = run([
+    JSON.stringify({
+      timestamp: '2026-12-27T10:00:00Z',
+      report: {
+        'csp-report': {
+          'document-uri': 'https://a.test/',
+          'effective-directive': 'img-src',
+          'blocked-uri': 'https://x.test/',
+        },
+      },
+    }),
+  ]);
+
+  const output = renderText(r);
+
+  assert.match(output, /last seen: 2026-12-27/);
+});

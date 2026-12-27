@@ -6,9 +6,7 @@ For people who run a website, have wanted a CSP for a while, and stopped when th
 
 ## What it prints
 
-This is the synthetic log in `test/fixtures`, so you can reproduce it:
 
-```
 $ node bin/csp-distill.js --html test/fixtures/cart.html test/fixtures/reports.ndjson
 40 violations read, 11 dropped as noise
      10  browser extension
@@ -17,12 +15,13 @@ $ node bin/csp-distill.js --html test/fixtures/cart.html test/fixtures/reports.n
 1 JSON value not a CSP violation, skipped
 
 ADDED TO THE DRAFT
-     10  script-src  https://js.payments.example  (https://shop.example.com/cart)
-      5  img-src  data:  (https://shop.example.com/cart)
-      4  img-src  https://img.cdn.example  (https://shop.example.com/cart)
-      1  connect-src  https://api.payments.example  (https://shop.example.com/cart)
-      1  font-src  https://fonts.cdn.example  (https://shop.example.com/cart)
-      1  frame-src  https://js.payments.example  (https://shop.example.com/cart)
+    10  script-src  https://js.payments.example  (https://shop.example.com/cart)  [last seen: unknown]
+     5  img-src  data:  (https://shop.example.com/cart)  [last seen: unknown]
+     4  img-src  https://img.cdn.example  (https://shop.example.com/cart)  [last seen: unknown]
+     1  connect-src  https://api.payments.example  (https://shop.example.com/cart)  [last seen: unknown]
+     1  font-src  https://fonts.cdn.example  (https://shop.example.com/cart)  [last seen: unknown]
+     1  frame-src  https://js.payments.example  (https://shop.example.com/cart)  [last seen: unknown]
+
 
 INLINE BLOCKS
       3  script-src-elem  "window.shop = { currency: \"INR\", locale:"  [verified]
@@ -42,16 +41,46 @@ NEEDS A HUMAN (not in the draft)
 
 DRAFT (started from: original-policy in the reports)
 Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'report-sample' https://js.payments.example 'sha256-zJrC1NKiiZZdCedMQB2EAvhWTvXw2p1rbqSsfPuB0NY='; style-src 'self' 'report-sample' 'sha256-w7iJJSxkO4aTyBRX6NDs8zh3Bpp4mcyyNMLiTaDBnC0='; report-uri /csp-report.php; img-src 'self' data: https://img.cdn.example; connect-src 'self' https://api.payments.example; font-src 'self' https://fonts.cdn.example; frame-src 'self' https://js.payments.example
-```
+
 
 ## Install and run
 
 Needs Node 22 or newer. There is nothing to `npm install`.
 
-```sh
-git clone https://github.com/vinay-tr/csp-distill.git
-cd csp-distill
-node bin/csp-distill.js --html test/fixtures/cart.html test/fixtures/reports.ndjson
+```
+$ node bin/csp-distill.js --html test/fixtures/cart.html test/fixtures/reports.ndjson
+40 violations read, 11 dropped as noise
+     10  browser extension
+      1  document is not http(s)
+1 line not valid JSON (first at line 41)
+1 JSON value not a CSP violation, skipped
+
+ADDED TO THE DRAFT
+     10  script-src  https://js.payments.example  (https://shop.example.com/cart)  [last seen: unknown]
+      5  img-src  data:  (https://shop.example.com/cart)  [last seen: unknown]
+      4  img-src  https://img.cdn.example  (https://shop.example.com/cart)  [last seen: unknown]
+      1  connect-src  https://api.payments.example  (https://shop.example.com/cart)  [last seen: unknown]
+      1  font-src  https://fonts.cdn.example  (https://shop.example.com/cart)  [last seen: unknown]
+      1  frame-src  https://js.payments.example  (https://shop.example.com/cart)  [last seen: unknown]
+
+INLINE BLOCKS
+      3  script-src-elem  "window.shop = { currency: \"INR\", locale:"  [verified]
+         'sha256-zJrC1NKiiZZdCedMQB2EAvhWTvXw2p1rbqSsfPuB0NY='
+      1  script-src-attr  "openCart()"  [attribute]
+         move the on* handler to addEventListener; a hash here also needs 'unsafe-hashes'
+      1  style-src-elem  ".hero{color:#123}"  [verified]
+         'sha256-w7iJJSxkO4aTyBRX6NDs8zh3Bpp4mcyyNMLiTaDBnC0='
+
+'unsafe-inline'
+  script-src: not yet - 1 inline attribute(s) to move out of the HTML
+  style-src: avoidable - every reported inline block (1) has a verified hash
+
+NEEDS A HUMAN (not in the draft)
+      1  script-src-elem  blob:  - blob: in script-src-elem is broad; often injected, check before allowing
+      1  script-src  eval  - needs 'unsafe-eval'; find the eval/new Function call and remove it
+
+DRAFT (started from: original-policy in the reports)
+Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'report-sample' https://js.payments.example 'sha256-zJrC1NKiiZZdCedMQB2EAvhWTvXw2p1rbqSsfPuB0NY='; style-src 'self' 'report-sample' 'sha256-w7iJJSxkO4aTyBRX6NDs8zh3Bpp4mcyyNMLiTaDBnC0='; report-uri /csp-report.php; img-src 'self' data: https://img.cdn.example; connect-src 'self' https://api.payments.example; font-src 'self' https://fonts.cdn.example; frame-src 'self' https://js.payments.example
 ```
 
 Run the tests:
